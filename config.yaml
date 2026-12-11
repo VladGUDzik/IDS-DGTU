@@ -1,0 +1,130 @@
+# Интерпретируемый детектор DDoS (XAI: SHAP + LIME)
+# Соответствует методике статьи: ансамбли деревьев + постхок-объяснения.
+
+data:
+  # Источник по умолчанию — UNSW-NB15 (DoS vs Normal).
+  # Для CIC-DDoS2019 / CIC-IDS2017 укажите пути к CSV с колонкой Label.
+  dataset: "unsw_nb15"  # unsw_nb15 | cic_ddos | cic_ids
+  train_path: "data/UNSW-NB15/UNSW_NB15_training-set.csv"
+  test_path: "data/UNSW-NB15/UNSW_NB15_testing-set.csv"
+  # ddos_binary: только Normal vs DoS (тема статьи)
+  # binary: Normal vs любая атака
+  # multiclass: все attack_cat
+  task: "ddos_binary"
+  target_col: "attack_cat"
+  # id — идентификатор; label исключается отдельно в ddos_binary (утечка)
+  drop_cols: ["id"]
+  # Исключаем идентификаторы/адреса (рекомендация статьи, разд. 6)
+  exclude_identifier_like: true
+  cache_dir: "data/preprocessed"
+  random_state: 42
+  rare_attack_classes: ["Backdoor", "Shellcode", "Worms", "Analysis"]
+  temporal_validation_holdout: 0.2
+  validation_split_strategy: "stratified"  # stratified | temporal
+  noise_fraction: 0.0
+  oversample:
+    enabled: true
+    max_multiplier: 3.0
+    target_min_samples: 2500
+  # Подвыборка для SHAP/LIME (скорость; полный тест — для метрик классификации)
+  xai_sample_size: 200
+  xai_local_examples: 5
+
+# Семантические группы признаков (статья, разд. 7 — группировка для SOC)
+feature_groups:
+  flow_duration: ["dur", "log_dur", "flow_duration"]
+  iat: ["sinpkt", "dinpkt", "inter_pkt_gap", "sjit", "djit", "flow_iat_mean", "Flow IAT Mean"]
+  tcp_flags: ["state", "ct_state_ttl", "rst_count", "RST Flag Count", "synack", "ackdat", "tcprtt"]
+  packet_rate: ["rate", "pkt_rate", "sload", "dload", "spkts", "dpkts"]
+  sizes: ["sbytes", "dbytes", "byte_total", "byte_ratio", "smean", "dmean", "log_sbytes", "log_dbytes"]
+
+xgboost:
+  n_estimators: 400
+  max_depth: 8
+  learning_rate: 0.08
+  subsample: 0.9
+  colsample_bytree: 0.9
+  min_child_weight: 1
+  gamma: 0.0
+  reg_alpha: 0.0
+  reg_lambda: 1.0
+  eval_metric: ["mlogloss", "merror"]
+  early_stopping_rounds: 30
+  n_jobs: -1
+  random_state: 42
+
+random_forest:
+  n_estimators: 200
+  max_depth: 16
+  min_samples_leaf: 2
+  n_jobs: -1
+  random_state: 42
+
+xai:
+  # TreeSHAP — основной метод; LIME — перекрёстная проверка (статья, разд. 7)
+  primary: "shap"
+  secondary: "lime"
+  lime_num_features: 10
+  lime_num_samples: 1000
+  stability_runs: 3
+  fidelity_top_k: 5
+  output_dir: "artifacts/xai"
+
+dqn:
+  state_dim: 16
+  action_dim: 4
+  hidden_dims: [128, 64]
+  learning_rate: 0.001
+  gamma: 0.95
+  epsilon_start: 1.0
+  epsilon_end: 0.05
+  epsilon_decay: 0.995
+  replay_buffer: 5000
+  batch_size: 64
+  target_update: 100
+  episodes: 60
+
+risk_score:
+  thresholds:
+    P1: 7.0
+    P2: 4.0
+    P3: 1.5
+  asset_criticality:
+    http: 9
+    ftp: 8
+    smtp: 8
+    telnet: 9
+    dns: 8
+    ssh: 9
+    other: 5
+  class_reputation:
+    Exploits: 1.0
+    Reconnaissance: 1.0
+    Backdoor: 1.0
+    Shellcode: 1.0
+    Worms: 0.9
+    DoS: 1.0
+    DDoS: 1.0
+    Generic: 0.6
+    Analysis: 0.8
+    Fuzzers: 0.7
+    Normal: 0.1
+    Attack: 1.0
+
+realtime:
+  engine: "flow_heuristic"
+  engines_by_source:
+    dataset: "ml_unsw"
+    local: "flow_heuristic"
+    kali_vm: "flow_heuristic"
+    dev_inject: "flow_heuristic"
+    demo_showcase: "flow_heuristic"
+  demo:
+    library_path: "data/demo/flows_by_class.json"
+    showcase_per_class: 5
+    showcase_pause_ms: 800
+  kali_socket_port: 9999
+  local_capture:
+    interface: "1"
+    idle_flush_sec: 1.5
+    tshark_path: null

@@ -1,0 +1,20 @@
+{
+  "n_total": 68264,
+  "n_dos": 12264,
+  "n_normal": 56000,
+  "dos_recall": 0.9739889106327463,
+  "normal_recall": 0.9940535714285714,
+  "dos_precision": 0.9728783189444535,
+  "accuracy": 0.9904488456580335,
+  "confusion_matrix": [
+    [
+      55667,
+      333
+    ],
+    [
+      319,
+      11945
+    ]
+  ],
+  "report": "              precision    recall  f1-score   support\n\n      Normal       0.99      0.99      0.99     56000\n         DoS       0.97      0.97      0.97     12264\n\n    accuracy                           0.99     68264\n   macro avg       0.98      0.98      0.98     68264\nweighted avg       0.99      0.99      0.99     68264\n"
+}
